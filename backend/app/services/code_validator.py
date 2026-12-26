@@ -68,6 +68,9 @@ def validate_python_code(code: str, dataset_path: Optional[str] = None) -> str:
         elif isinstance(node, ast.Call):
             func_name = _get_call_name(node)
             if func_name in BLOCKED_CALLS:
+                # re.compile() is harmless; only the builtin compile() is blocked
+                if func_name == "compile" and isinstance(node.func, ast.Attribute):
+                    continue
                 # Allow open() only for the dataset file
                 if func_name == "open" and dataset_path:
                     continue

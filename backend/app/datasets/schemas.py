@@ -24,6 +24,8 @@ class ConversationMessageResponse(BaseModel):
     content: Optional[str]
     generated_code: Optional[str]
     execution_status: Optional[str]
+    run: Optional[dict[str, Any]] = None
+    chart_count: int = 0
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

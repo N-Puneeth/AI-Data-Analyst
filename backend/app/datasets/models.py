@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Enum, JSON, Text, Float
+from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, Enum, JSON, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 import enum
@@ -62,7 +62,7 @@ class AnalysisSession(Base):
     user = relationship("User", back_populates="sessions")
     dataset = relationship("Dataset", back_populates="sessions")
     messages = relationship("ConversationMessage", back_populates="session", cascade="all, delete-orphan",
-                            order_by="ConversationMessage.created_at")
+                            order_by="ConversationMessage.id")
     results = relationship("AnalysisResult", back_populates="session", cascade="all, delete-orphan")
 
 
@@ -90,6 +90,16 @@ class ConversationMessage(Base):
     session = relationship("AnalysisSession", back_populates="messages")
     results = relationship("AnalysisResult", back_populates="message", cascade="all, delete-orphan")
 
+    # Read by the API schema
+    @property
+    def run(self):
+        """Steps, attempts, tokens and time of the agent run behind this message."""
+        return self.results[0].result_metadata if self.results else None
+
+    @property
+    def chart_count(self) -> int:
+        return len(self.results[0].chart_paths or []) if self.results else 0
+
 
 class AnalysisResult(Base):
     __tablename__ = "analysis_results"
@@ -109,3 +119,12 @@ class AnalysisResult(Base):
     # Relationships
     session = relationship("AnalysisSession", back_populates="results")
     message = relationship("ConversationMessage", back_populates="results")
+
+
+class DailyUsage(Base):
+    """How many questions a user asked on one day (UTC)."""
+    __tablename__ = "daily_usage"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day = Column(Date, primary_key=True)
+    question_count = Column(Integer, nullable=False, default=0)

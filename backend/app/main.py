@@ -1,57 +1,38 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
-from app.routers import data, ai , agent, sessions
+from app.routers import data, agent, sessions
 from app.auth.routers import router as auth_router
-from app.core.database import Base, engine
-
 from app.core.config import settings
+from app.core.setup_db import prepare_database
 
-# Programmatically run Alembic migrations on startup
-import os
-from alembic import command
-from alembic.config import Config
+logging.basicConfig(level=logging.INFO)
 
-alembic_cfg = Config(os.path.join(os.path.dirname(os.path.dirname(__file__)), "alembic.ini"))
-alembic_cfg.set_main_option("script_location", os.path.join(os.path.dirname(os.path.dirname(__file__)), "alembic"))
-# Set the SQLAlchemy URL in the alembic config so it uses the correct DB (Postgres on Render, or SQLite locally)
-alembic_cfg.set_main_option("sqlalchemy.url", settings.SQLALCHEMY_DATABASE_URI)
-
-try:
-    command.upgrade(alembic_cfg, "head")
-except Exception as e:
-    print(f"Warning: Alembic upgrade failed: {e}")
-    # Fallback: Safely attempt to add missing columns to existing tables if Alembic crashed
-    from sqlalchemy import text
-    patch_queries = [
-        "ALTER TABLE users ADD COLUMN hashed_password VARCHAR(255) DEFAULT ''",
-        "ALTER TABLE users ADD COLUMN name VARCHAR(100)",
-        "ALTER TABLE users ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE",
-        "ALTER TABLE users ADD COLUMN updated_at TIMESTAMP",
-        "ALTER TABLE analysis_sessions ADD COLUMN sandbox_id VARCHAR(255)",
-        "ALTER TABLE analysis_sessions ADD COLUMN sandbox_expires_at TIMESTAMP",
-        "ALTER TABLE datasets ADD COLUMN original_filename VARCHAR(255) DEFAULT 'dataset'",
-        "ALTER TABLE datasets ADD COLUMN file_format VARCHAR(20) DEFAULT 'csv'",
-        "ALTER TABLE datasets ADD COLUMN file_size INTEGER",
-        "ALTER TABLE datasets ADD COLUMN row_count INTEGER",
-        "ALTER TABLE datasets ADD COLUMN col_count INTEGER",
-    ]
-    for query in patch_queries:
-        try:
-            with engine.begin() as conn:
-                conn.execute(text(query))
-        except Exception:
-            pass
-
-# Fallback to create_all for missing tables (e.g., initial local dev)
-Base.metadata.create_all(bind=engine)
+prepare_database()
 
 app = FastAPI(title="DataPilot AI API")
+
+
+@app.middleware("http")
+async def reject_huge_requests(request: Request, call_next):
+    """Refuse an oversized upload before reading it (1 MB extra for the other form fields)."""
+    size = request.headers.get("content-length", "")
+    if size.isdigit() and int(size) > (settings.MAX_UPLOAD_SIZE_MB + 1) * 1024 * 1024:
+        return JSONResponse(
+            status_code=413,
+            content={"detail": f"The file is larger than {settings.MAX_UPLOAD_SIZE_MB} MB."},
+        )
+    return await call_next(request)
+
 
 origins = settings.cors_origin_list + [
     "https://datapilot-app.onrender.com"
 ]
 
+# Added last so that it wraps the check above: error responses also need CORS headers
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -61,11 +42,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# We add prefix="/api" so the backend matches the frontend exactly
 app.include_router(auth_router)
 app.include_router(data.router)
 app.include_router(sessions.router, prefix="/sessions")
-app.include_router(ai.router)
 app.include_router(agent.router)
 
 @app.get("/")

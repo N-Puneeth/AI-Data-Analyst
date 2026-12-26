@@ -64,9 +64,9 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="flex h-screen bg-[#0B1120] text-slate-200 font-sans selection:bg-cyan-500/30 selection:text-cyan-50">
+    <div className="flex flex-col md:flex-row h-dvh bg-[#0B1120] text-slate-200 font-sans selection:bg-cyan-500/30 selection:text-cyan-50">
       {/* Sidebar Area - Just for matching layout */}
-      <div className="w-64 bg-[#080C17] border-r border-slate-800/80 flex flex-col z-20 shadow-xl shrink-0">
+      <div className="w-full md:w-64 bg-[#080C17] border-b md:border-b-0 md:border-r border-slate-800/80 flex flex-row md:flex-col items-center md:items-stretch justify-between md:justify-start z-20 shadow-xl shrink-0">
         <div className="p-5 flex items-center gap-3 cursor-pointer" onClick={() => navigate('/dashboard')}>
           <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-lg flex items-center justify-center shadow-lg shadow-blue-500/20">
             <Navigation className="w-4 h-4 text-white" strokeWidth={2.5}/>
@@ -74,7 +74,7 @@ export default function SettingsPage() {
           <span className="font-extrabold tracking-tight text-slate-100 text-lg">DataPilot <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">AI</span></span>
         </div>
         
-        <div className="px-4 py-4 mt-4">
+        <div className="px-4 py-3 md:py-4 md:mt-4">
            <button 
              onClick={() => navigate('/dashboard')} 
              className="w-full flex items-center gap-3 px-4 py-3 bg-slate-800/50 hover:bg-slate-800 text-slate-300 rounded-xl transition-all font-medium border border-slate-700/50"
@@ -85,7 +85,7 @@ export default function SettingsPage() {
       </div>
 
       {/* Main Settings Area */}
-      <div className="flex-1 overflow-y-auto relative bg-[#0F172A] p-10">
+      <div className="flex-1 overflow-y-auto relative bg-[#0F172A] p-5 md:p-10">
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-600/5 rounded-full filter blur-[120px] pointer-events-none"></div>
 
         <div className="max-w-2xl mx-auto z-10 relative">

@@ -20,10 +20,8 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     try:
         return pwd_context.verify(plain_password, hashed_password)
-    except Exception:
-        # Fallback for old plaintext passwords during migration
-        if plain_password == hashed_password:
-            return True
+    except (ValueError, TypeError):
+        # The stored value is not a valid hash, so nobody can log in with it
         return False
 
 def get_password_hash(password: str) -> str:

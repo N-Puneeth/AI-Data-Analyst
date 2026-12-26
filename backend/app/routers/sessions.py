@@ -5,8 +5,10 @@ from typing import List
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.auth.models import User
-from app.datasets.models import AnalysisSession
+from app.agent.runner import stop_run
+from app.datasets.models import AnalysisSession, ConversationMessage
 from app.datasets.schemas import SessionCreate, SessionUpdate, SessionResponse
+from app.services.charts import delete_charts, load_charts
 
 router = APIRouter()
 
@@ -19,7 +21,7 @@ def get_sessions(
     sessions = (
         db.query(AnalysisSession)
         .filter(AnalysisSession.user_id == current_user.id)
-        .options(selectinload(AnalysisSession.messages))
+        .options(selectinload(AnalysisSession.messages).selectinload(ConversationMessage.results))
         .order_by(AnalysisSession.created_at.desc())
         .all()
     )
@@ -56,9 +58,35 @@ def delete_session(
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     
+    stop_run(session_id)
+    chart_names = [name for result in session.results for name in (result.chart_paths or [])]
     db.delete(session)
     db.commit()
+    delete_charts(chart_names)
     return None
+
+@router.get("/{session_id}/messages/{message_id}/charts")
+def get_message_charts(
+    session_id: int,
+    message_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Return the saved charts of one message as base64 PNG images."""
+    message = (
+        db.query(ConversationMessage)
+        .join(AnalysisSession)
+        .filter(
+            ConversationMessage.id == message_id,
+            AnalysisSession.id == session_id,
+            AnalysisSession.user_id == current_user.id,
+        )
+        .first()
+    )
+    if not message:
+        raise HTTPException(status_code=404, detail="Message not found")
+    names = message.results[0].chart_paths if message.results else None
+    return {"images": load_charts(names or [])}
 
 @router.put("/{session_id}", response_model=SessionResponse)
 def update_session(
@@ -71,7 +99,7 @@ def update_session(
     session = (
         db.query(AnalysisSession)
         .filter(AnalysisSession.id == session_id, AnalysisSession.user_id == current_user.id)
-        .options(selectinload(AnalysisSession.messages))
+        .options(selectinload(AnalysisSession.messages).selectinload(ConversationMessage.results))
         .first()
     )
     if not session:

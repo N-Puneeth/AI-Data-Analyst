@@ -20,6 +20,8 @@ def profile_dataset(file_bytes: bytes, filename: str) -> dict[str, Any]:
     else:
         raise ValueError(f"Unsupported file format: .{ext}")
 
+    df.columns = df.columns.astype(str)
+
     # Drop fully empty rows
     df = df.dropna(how="all")
 
@@ -32,9 +34,9 @@ def profile_dataset(file_bytes: bytes, filename: str) -> dict[str, Any]:
     for col in df.columns:
         if df[col].dtype == "object":
             try:
-                pd.to_datetime(df[col].dropna().head(20))
+                pd.to_datetime(df[col].dropna().head(20), format="mixed")
                 date_cols.append(col)
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, OverflowError):
                 pass
 
     # Missing data

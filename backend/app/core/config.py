@@ -2,6 +2,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Optional
 
 
+DEFAULT_SECRET_KEY = "CHANGE-THIS-IN-PRODUCTION"
+
+
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
@@ -16,13 +19,15 @@ class Settings(BaseSettings):
     DATABASE_URL: Optional[str] = None  # Override full URL if provided
 
     # Auth / JWT
-    SECRET_KEY: str = "CHANGE-THIS-IN-PRODUCTION"
+    SECRET_KEY: str = DEFAULT_SECRET_KEY
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
     # AI Services
     GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-3.8-flash"
     E2B_API_KEY: Optional[str] = None
+    DAILY_QUESTION_LIMIT: int = 20  # questions per user per day (UTC)
 
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
@@ -48,6 +53,11 @@ class Settings(BaseSettings):
     def is_sqlite(self) -> bool:
         return self.SQLALCHEMY_DATABASE_URI.startswith("sqlite")
 
+    def check_secret_key(self) -> None:
+        """PostgreSQL means a real deployment: a public default key would let anyone forge logins."""
+        if not self.is_sqlite and self.SECRET_KEY in ("", DEFAULT_SECRET_KEY):
+            raise RuntimeError("Set SECRET_KEY in .env before running with PostgreSQL.")
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
@@ -60,3 +70,4 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+settings.check_secret_key()

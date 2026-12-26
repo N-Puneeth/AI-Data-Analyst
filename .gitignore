@@ -270,3 +270,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local databases and user uploads (contain personal data)
+*.db
+*.db-journal
+backend/uploads/
+
+# Evaluation output (commit a result on purpose with: git add -f)
+backend/eval/results/
+
+# Personal notes
+interview-prep.local.md

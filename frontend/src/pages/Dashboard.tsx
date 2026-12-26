@@ -2,9 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { sessionsApi, agentApi } from '../services/api';
-import type { AnalysisSession, ConversationMessage } from '../types';
+import AgentMessage from '../components/AgentMessage';
+import type { AgentStep, AnalysisSession, ConversationMessage } from '../types';
 import { 
-  Upload, Navigation, FileText, CheckCircle2, 
+  Upload, Navigation, FileText, Menu, Square,
   Send, Plus, AlertTriangle, Terminal, BarChart2, Download, LogOut, MessageSquare, Settings
 } from 'lucide-react';
 import { useReactToPrint } from 'react-to-print';
@@ -17,38 +18,34 @@ export default function Dashboard() {
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   
   const [input, setInput] = useState('');
-  const [isProcessing, setIsProcessing] = useState(false);
+  const [runningSessionId, setRunningSessionId] = useState<string | null>(null);
+  const [isStopping, setIsStopping] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false); // mobile only
   const [isUploading, setIsUploading] = useState(false);
   
   const chatEndRef = useRef<HTMLDivElement>(null);
   const reportRef = useRef<HTMLDivElement>(null);
 
+  const isProcessing = runningSessionId !== null;
   const activeSession = sessions.find(s => s.id === currentSessionId);
 
   useEffect(() => {
-    loadSessions();
+    sessionsApi.list()
+      .then((data) => {
+        setSessions(data);
+        setCurrentSessionId(data[0]?.id ?? null);
+      })
+      .catch((error) => console.error('Failed to load sessions', error));
   }, []);
 
   useEffect(() => { 
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }); 
   }, [activeSession?.messages]);
 
-  const loadSessions = async () => {
-    try {
-      const data = await sessionsApi.list();
-      setSessions(data);
-      if (data.length > 0 && !currentSessionId) {
-        setCurrentSessionId(data[0].id);
-      }
-    } catch (error) {
-      console.error('Failed to load sessions', error);
-    }
-  };
-
   const createNewChat = async () => {
     try {
       const newSession = await sessionsApi.create('New Analysis');
-      setSessions([newSession, ...sessions]);
+      setSessions(prev => [newSession, ...prev]);
       setCurrentSessionId(newSession.id);
     } catch (error) {
       console.error('Failed to create session', error);
@@ -104,90 +101,74 @@ export default function Dashboard() {
     onAfterPrint: () => alert('PDF export completed!'),
   });
 
-  const downloadImage = (base64String: string, index: number) => {
-    const link = document.createElement('a');
-    link.href = `data:image/png;base64,${base64String}`;
-    link.download = `Chart_${index + 1}.png`;
-    link.click();
+  // Shows the agent's real steps while it works, then the saved answer
+  const askAgent = async (sessionId: string, prompt: string, file?: File) => {
+    const createdAt = new Date().toISOString();
+    const localId = `local-${Date.now()}`;
+    const steps: AgentStep[] = [];
+    const emptyRun = { attempts: [], output: '', input_tokens: 0, output_tokens: 0, seconds: 0 };
+
+    addLocalMessage(sessionId, { id: `${localId}-user`, role: 'user', content: prompt, created_at: createdAt });
+    addLocalMessage(sessionId, { id: localId, role: 'ai', content: '', execution_status: 'running', created_at: createdAt });
+    setRunningSessionId(sessionId);
+
+    try {
+      const answer = await agentApi.analyze(prompt, sessionId, (step) => {
+        steps[step.id - 1] = step; // a step arrives twice: when it starts and when it ends
+        updateLocalMessage(sessionId, localId, { run: { ...emptyRun, steps: [...steps] } });
+      }, file);
+      updateLocalMessage(sessionId, localId, answer);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Something went wrong.';
+      updateLocalMessage(sessionId, localId, { role: 'error', content: message, execution_status: 'error' });
+    } finally {
+      setRunningSessionId(null);
+      setIsStopping(false);
+    }
+  };
+
+  const handleStop = async () => {
+    if (!runningSessionId) return;
+    setIsStopping(true);
+    try {
+      await agentApi.stop(runningSessionId);
+    } catch (error) {
+      console.error('Failed to stop the agent', error);
+      setIsStopping(false);
+    }
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const uploadedFile = e.target.files?.[0];
+    e.target.value = ''; // allows choosing the same file again
     if (!uploadedFile) return;
-    
+
     setIsUploading(true);
-    let targetSessionId = currentSessionId;
-    
-    if (!targetSessionId || activeSession?.messages.length! > 0) {
-      try {
-        const newSession = await sessionsApi.create(uploadedFile.name.replace('.csv', '').replace('.xlsx', ''));
-        setSessions([newSession, ...sessions]);
-        targetSessionId = newSession.id;
-        setCurrentSessionId(targetSessionId);
-      } catch (error) {
-         console.error(error);
-         setIsUploading(false);
-         return;
-      }
-    }
-
-    setIsProcessing(true);
-
-    const initId = Date.now().toString();
-    addLocalMessage(targetSessionId!, { id: initId, role: 'user', content: `Analyze the dataset: ${uploadedFile.name}`, created_at: new Date().toISOString() });
-
-    const aiId = (Date.now() + 1).toString();
-    addLocalMessage(targetSessionId!, { id: aiId, role: 'ai', content: '', execution_status: JSON.stringify(['Initializing secure workspace...', 'Writing Python script...', 'Analyzing data...']), created_at: new Date().toISOString() });
-    
     try {
-      const response = await agentApi.analyze('Generate a comprehensive analytical report covering Dataset overview, Key findings, and Missing data. Print it clearly and plot relevant charts.', targetSessionId!, uploadedFile);
-      
-      const codeLines = response.ai_code_written ? response.ai_code_written.split('\n').length : 0;
-      updateLocalMessage(targetSessionId!, aiId, {
-        content: response.insights || '', 
-        generated_code: response.ai_code_written,
-        images: response.images,
-        execution_status: JSON.stringify([`DataPilot Engine connected`, `Analysis generated (${codeLines} lines)`, `Execution finished`, `Ready for queries`])
-      });
-      // Optionally reload sessions to sync state
-      loadSessions();
-    } catch (error: any) {
-      const errMsg = error.response?.data?.detail || "Execution failed.";
-      updateLocalMessage(targetSessionId!, aiId, { role: 'error', content: `Error: ${errMsg}`, execution_status: undefined });
+      let sessionId = currentSessionId;
+      if (!sessionId || !activeSession || activeSession.messages.length > 0) {
+        const newSession = await sessionsApi.create(uploadedFile.name.replace(/\.(csv|xlsx)$/i, ''));
+        setSessions(prev => [newSession, ...prev]);
+        setCurrentSessionId(newSession.id);
+        sessionId = newSession.id;
+      }
+      await askAgent(
+        sessionId,
+        `Give me an overview of ${uploadedFile.name}: its size, missing data, the key findings, and a relevant chart.`,
+        uploadedFile,
+      );
+    } catch (error) {
+      console.error('Failed to create session', error);
     } finally {
-      setIsProcessing(false);
       setIsUploading(false);
     }
   };
 
-  const handleSendMessage = async (e: React.FormEvent) => {
+  const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || !currentSessionId) return;
-
-    const userText = input;
+    if (!input.trim() || !currentSessionId || isProcessing) return;
+    askAgent(currentSessionId, input.trim());
     setInput('');
-    addLocalMessage(currentSessionId, { id: Date.now().toString(), role: 'user', content: userText, created_at: new Date().toISOString() });
-    setIsProcessing(true);
-
-    const aiId = (Date.now() + 1).toString();
-    addLocalMessage(currentSessionId, { id: aiId, role: 'ai', content: '', execution_status: JSON.stringify(['Writing custom logic...', 'Running in secure environment...']), created_at: new Date().toISOString() });
-
-    try {
-      const response = await agentApi.analyze(userText, currentSessionId);
-      const codeLines = response.ai_code_written ? response.ai_code_written.split('\n').length : 0;
-
-      updateLocalMessage(currentSessionId, aiId, {
-        content: response.insights || '',
-        generated_code: response.ai_code_written,
-        images: response.images,
-        execution_status: JSON.stringify([`Code successfully generated (${codeLines} lines)`, `Task completed`])
-      });
-      loadSessions();
-    } catch (error: any) {
-      updateLocalMessage(currentSessionId, aiId, { role: 'error', content: `Error: ${error.message}`, execution_status: undefined });
-    } finally {
-      setIsProcessing(false);
-    }
   };
 
   const getInitials = (name?: string) => {
@@ -195,20 +176,14 @@ export default function Dashboard() {
     return name.substring(0, 2).toUpperCase();
   };
 
-  const parseStatus = (statusStr?: string) => {
-    if (!statusStr) return [];
-    try {
-      return JSON.parse(statusStr);
-    } catch (e) {
-      return [];
-    }
-  };
-
   return (
-    <div className="flex h-screen bg-[#0B1120] text-slate-200 font-sans selection:bg-cyan-500/30 selection:text-cyan-50">
+    <div className="flex h-dvh bg-[#0B1120] text-slate-200 font-sans selection:bg-cyan-500/30 selection:text-cyan-50">
       
       {/* CHATGPT-STYLE SIDEBAR (Added .no-print) */}
-      <div className="no-print w-64 bg-[#080C17] border-r border-slate-800/80 flex flex-col z-20 shadow-xl">
+      {isSidebarOpen && (
+        <div className="no-print fixed inset-0 bg-black/60 z-30 md:hidden" onClick={() => setIsSidebarOpen(false)} />
+      )}
+      <div className={`no-print fixed inset-y-0 left-0 md:static md:visible md:translate-x-0 w-64 shrink-0 bg-[#080C17] border-r border-slate-800/80 flex flex-col z-40 md:z-20 shadow-xl transition-all ${isSidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}>
         <div className="p-5 flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
           <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-lg flex items-center justify-center shadow-lg shadow-blue-500/20">
             <Navigation className="w-4 h-4 text-white" strokeWidth={2.5}/>
@@ -218,7 +193,7 @@ export default function Dashboard() {
         
         <div className="px-4 py-2">
            <button 
-             onClick={createNewChat} 
+             onClick={() => { createNewChat(); setIsSidebarOpen(false); }}
              className="w-full flex items-center gap-3 px-4 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all font-semibold shadow-md shadow-blue-900/20"
            >
              <Plus className="w-4 h-4" /> New Chat
@@ -231,7 +206,7 @@ export default function Dashboard() {
           {sessions.map((session) => (
             <div 
               key={session.id}
-              onClick={() => setCurrentSessionId(session.id)}
+              onClick={() => { setCurrentSessionId(session.id); setIsSidebarOpen(false); }}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-all text-sm ${
                 currentSessionId === session.id 
                   ? 'bg-slate-800/80 text-cyan-50 font-medium border border-slate-700/50' 
@@ -267,24 +242,32 @@ export default function Dashboard() {
       </div>
 
       {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col relative bg-[#0F172A]" ref={reportRef}>
+      <div className="flex-1 min-w-0 flex flex-col relative bg-[#0F172A]" ref={reportRef}>
+        <div className="no-print md:hidden flex items-center gap-3 px-4 h-14 shrink-0 border-b border-slate-800/80 z-10">
+          <button onClick={() => setIsSidebarOpen(true)} className="p-2 -ml-2 text-slate-300" aria-label="Open menu">
+            <Menu className="w-5 h-5" />
+          </button>
+          <span className="font-extrabold text-slate-100">DataPilot AI</span>
+        </div>
         <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-600/5 rounded-full filter blur-[120px] pointer-events-none"></div>
 
         {/* --- EXPORT BUTTONS --- */}
-        <div className="absolute top-4 right-6 z-20 flex gap-3 no-print">
+        <div className="absolute top-2.5 right-3 md:top-4 md:right-6 z-20 flex gap-2 md:gap-3 no-print">
             {activeSession && activeSession.messages.length > 0 && (
                 <>
                   <button 
                     onClick={exportToMarkdown} 
-                    className="flex items-center gap-2 px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs font-semibold text-slate-300 transition-all border border-slate-700/50 shadow-sm"
+                    aria-label="Export as Markdown"
+                    className="flex items-center gap-2 px-3 md:px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-lg text-xs font-semibold text-slate-300 transition-all border border-slate-700/50 shadow-sm"
                   >
-                      <FileText className="w-4 h-4 text-cyan-400" /> Markdown
+                      <FileText className="w-4 h-4 text-cyan-400" /> <span className="hidden sm:inline">Markdown</span>
                   </button>
                   <button 
                     onClick={exportPDF} 
-                    className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-semibold text-white transition-all shadow-md shadow-blue-900/20"
+                    aria-label="Export as PDF"
+                    className="flex items-center gap-2 px-3 md:px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-xs font-semibold text-white transition-all shadow-md shadow-blue-900/20"
                   >
-                    <Download className="w-4 h-4" /> PDF
+                    <Download className="w-4 h-4" /> <span className="hidden sm:inline">PDF</span>
                   </button>
                 </>
             )}
@@ -306,12 +289,11 @@ export default function Dashboard() {
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto p-6 md:p-10 scroll-smooth z-10">
+            <div className="flex-1 overflow-y-auto p-4 md:p-10 scroll-smooth z-10">
               <div className="max-w-4xl mx-auto space-y-10">
                 {activeSession.messages.map((msg) => {
-                  const statusList = parseStatus(msg.execution_status);
                   return (
-                    <div key={msg.id} className="flex gap-5">
+                    <div key={msg.id} className="flex gap-3 md:gap-5">
                       <div className="flex-shrink-0 mt-1">
                         {msg.role === 'user' ? (
                           <div className="w-10 h-10 bg-slate-800 border border-slate-700 rounded-xl flex items-center justify-center text-sm font-bold text-slate-300 shadow-md">U</div>
@@ -324,7 +306,7 @@ export default function Dashboard() {
                       
                       <div className="flex-1 min-w-0">
                         {msg.role === 'user' && (
-                          <div className="text-slate-200 font-semibold text-[15px] leading-relaxed mt-2">{msg.content}</div>
+                          <div className="text-slate-200 font-semibold text-[15px] leading-relaxed mt-2 break-words">{msg.content}</div>
                         )}
 
                         {msg.role === 'error' && (
@@ -334,65 +316,8 @@ export default function Dashboard() {
                            </div>
                         )}
 
-                        {msg.role === 'ai' && (
-                          <div className="bg-transparent mt-1">
-                            {statusList.length > 0 && (
-                              <div className="mb-6 space-y-2.5 font-mono text-xs">
-                                {statusList.map((step: string, idx: number) => (
-                                  <div key={idx} className="flex items-center gap-2.5 text-slate-400">
-                                    {step.includes('finished') || step.includes('connected') || step.includes('completed') ? (
-                                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                                    ) : (
-                                        <CheckCircle2 className="w-4 h-4 text-cyan-500" />
-                                    )}
-                                    {step}
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            {msg.generated_code && (
-                              <div className="mb-6 bg-[#0B1120] rounded-xl border border-slate-800 overflow-hidden shadow-xl shadow-black/20">
-                                <div className="bg-slate-900/60 px-4 py-2.5 text-xs font-mono text-slate-400 flex justify-between items-center border-b border-slate-800">
-                                  <span className="flex items-center gap-2"><Terminal className="w-4 h-4 text-cyan-500"/> analysis.py</span>
-                                </div>
-                                <pre className="p-5 text-[12px] leading-relaxed text-cyan-300 font-mono overflow-x-auto">
-                                  {msg.generated_code}
-                                </pre>
-                              </div>
-                            )}
-                            
-                            {msg.content && (
-                              <div className="mb-6 text-[15px] text-slate-200 p-6 bg-slate-800/20 border border-slate-700/50 rounded-xl shadow-sm">
-                                <h3 className="text-xs font-bold text-cyan-500/80 mb-4 uppercase tracking-widest">Output</h3>
-                                <pre className="font-mono text-sm whitespace-pre-wrap leading-relaxed">{msg.content}</pre>
-                              </div>
-                            )}
-
-                            {msg.images && msg.images.length > 0 && (
-                              <div className="space-y-4">
-                                <h3 className="text-xs font-bold text-emerald-500/80 uppercase tracking-widest flex items-center gap-2">
-                                  <BarChart2 className="w-4 h-4" /> Visualizations
-                                </h3>
-                                {msg.images.map((base64String, idx) => (
-                                  <div key={idx} className="group relative bg-white p-2 rounded-xl border border-slate-700 shadow-xl inline-block w-full max-w-2xl">
-                                    <img 
-                                      src={`data:image/png;base64,${base64String}`} 
-                                      alt={`Chart ${idx}`} 
-                                      className="w-full h-auto rounded-lg"
-                                    />
-                                    <button 
-                                      onClick={() => downloadImage(base64String, idx)}
-                                      className="absolute top-4 right-4 p-2 bg-slate-900/80 hover:bg-slate-900 text-white rounded-lg opacity-0 group-hover:opacity-100 transition-all shadow-lg backdrop-blur-sm"
-                                      title="Download PNG"
-                                    >
-                                      <Download className="w-4 h-4" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
+                        {(msg.role === 'ai' || (msg.role === 'error' && msg.run)) && (
+                          <AgentMessage sessionId={activeSession.id} message={msg} />
                         )}
                       </div>
                     </div>
@@ -403,25 +328,37 @@ export default function Dashboard() {
             </div>
 
             {/* Input Box (Added .no-print) */}
-            <div className="no-print p-5 bg-transparent z-20 pb-8">
+            <div className="no-print p-3 md:p-5 bg-transparent z-20 pb-4 md:pb-8">
               <form onSubmit={handleSendMessage} className="max-w-4xl mx-auto relative flex items-end bg-slate-800/80 backdrop-blur-md border border-slate-700/80 rounded-2xl overflow-hidden focus-within:border-cyan-500/50 focus-within:ring-1 focus-within:ring-cyan-500/50 transition-all shadow-2xl">
                 <textarea 
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(e); } }}
-                  placeholder="Ask a question about the dataset..."
-                  className="w-full max-h-40 bg-transparent text-slate-100 placeholder-slate-400 p-5 outline-none resize-none font-medium"
+                  placeholder="Ask a question..."
+                  className="w-full max-h-40 bg-transparent text-slate-100 placeholder-slate-400 p-4 md:p-5 outline-none resize-none font-medium"
                   rows={1}
                   disabled={isProcessing}
                 />
                 <div className="p-3">
-                  <button 
-                    type="submit" 
-                    disabled={!input.trim() || isProcessing}
-                    className="p-3 bg-white text-slate-900 rounded-xl hover:bg-slate-200 disabled:bg-slate-700 disabled:text-slate-500 transition-all shadow-lg"
-                  >
-                    {isProcessing ? <div className="w-5 h-5 border-2 border-slate-500 border-t-transparent rounded-full animate-spin"></div> : <Send className="w-5 h-5" />}
-                  </button>
+                  {isProcessing ? (
+                    <button
+                      type="button"
+                      onClick={handleStop}
+                      disabled={isStopping}
+                      className="p-3 bg-red-500/90 text-white rounded-xl hover:bg-red-500 disabled:opacity-60 transition-all shadow-lg flex items-center gap-2 text-sm font-semibold"
+                    >
+                      <Square className="w-5 h-5" fill="currentColor" /> {isStopping ? 'Stopping...' : 'Stop'}
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={!input.trim()}
+                      aria-label="Send"
+                      className="p-3 bg-white text-slate-900 rounded-xl hover:bg-slate-200 disabled:bg-slate-700 disabled:text-slate-500 transition-all shadow-lg"
+                    >
+                      <Send className="w-5 h-5" />
+                    </button>
+                  )}
                 </div>
               </form>
             </div>

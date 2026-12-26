@@ -6,4 +6,5 @@ from app.datasets.models import (  # noqa: F401
     AnalysisSession,
     ConversationMessage,
     AnalysisResult,
+    DailyUsage,
 )

@@ -22,13 +22,33 @@ export interface AnalysisSession {
   updated_at: string;
 }
 
+export interface AgentStep {
+  id: number;
+  name: string;
+  title: string;
+  detail: string;
+  status: 'running' | 'done' | 'problem';
+  seconds?: number;
+  tokens?: number;
+}
+
+export interface AgentRun {
+  steps: AgentStep[];
+  attempts: { code: string; problem: string | null }[];
+  output: string;
+  input_tokens: number;
+  output_tokens: number;
+  seconds: number;
+}
+
 export interface ConversationMessage {
   id: string;
   role: 'user' | 'ai' | 'error' | 'system';
   content: string;
   generated_code?: string;
-  images?: string[];
   execution_status?: string;
+  run?: AgentRun | null;
+  chart_count?: number;
   created_at: string;
 }
 
@@ -42,22 +62,4 @@ export interface Dataset {
   col_count?: number;
   status: string;
   created_at: string;
-}
-
-export interface AnalysisResponse {
-  message: string;
-  insights?: any;
-  ai_code_written?: string;
-  images?: string[];
-  session_id: string;
-}
-
-export interface ChatRequest {
-  prompt: string;
-  context?: string;
-  session_id?: string;
-}
-
-export interface ChatResponse {
-  response: string;
 }
