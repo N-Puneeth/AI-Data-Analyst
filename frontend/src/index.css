@@ -1,12 +1,172 @@
 @import "tailwindcss";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+
+/* ---------- Design tokens: the only place with raw colours and sizes ---------- */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  /* Remove Tailwind's default palette, so only the tokens below can be used */
+  --color-*: initial;
+  --shadow-*: initial;
+  --radius-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+
+  --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1.5rem;
+  --text-xl--line-height: 1.3;
+  --text-2xl: 2rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2.75rem;
+  --text-3xl--line-height: 1.12;
+
+  --spacing: 0.25rem;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-link: var(--link);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-fill: var(--danger-fill);
+  --color-white: #ffffff;
+  --shadow-popover: var(--popover-shadow);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #f7f8fa;        /* page background */
+  --surface: #ffffff;       /* cards, panels, inputs */
+  --sunken: #edf0f4;        /* code, questions, hover */
+  --line: #dce1e8;          /* dividers and card borders */
+  --field: #808b9b;         /* input borders, 3:1 against the surface */
+  --ink: #17202c;
+  --muted: #536072;
+  --accent: #1d5bd1;        /* filled buttons */
+  --accent-strong: #174aad;
+  --accent-soft: #e6eefc;
+  --link: #1a53c0;          /* blue text */
+  --on-accent: #ffffff;
+  --success: #17693f;
+  --success-soft: #e4f4ea;
+  --warning: #825000;
+  --warning-soft: #fdf1d8;
+  --danger: #b3261e;
+  --danger-soft: #fcebea;
+  --danger-fill: #b3261e;
+  --popover-shadow: 0 1px 2px rgb(23 32 44 / 0.06), 0 6px 20px rgb(23 32 44 / 0.12);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #11151b;
+  --surface: #181d25;
+  --sunken: #222934;
+  --line: #2d3642;
+  --field: #718093;
+  --ink: #e7ebf0;
+  --muted: #a4afbd;
+  --accent: #2c67dc;
+  --accent-strong: #3f78e8;
+  --accent-soft: #1d2d4d;
+  --link: #8ab2ff;
+  --on-accent: #ffffff;
+  --success: #74cf9b;
+  --success-soft: #16301f;
+  --warning: #ecbd62;
+  --warning-soft: #362a12;
+  --danger: #ff9f97;
+  --danger-soft: #3d1d1c;
+  --danger-fill: #c2362d;
+  --popover-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+/* ---------- Base ---------- */
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink font-sans text-base antialiased;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--link);
+    outline-offset: 2px;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  dialog::backdrop {
+    background: rgb(10 14 20 / 0.55);
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 @media print {
   .no-print {
     display: none !important;
   }
-  
+
   body {
-    background-color: white !important;
-    color: black !important;
+    background: white;
+  }
+
+  /* Show the steps and code of every answer in the PDF, also when they are closed on screen */
+  details::details-content {
+    content-visibility: visible;
+    block-size: auto;
   }
 }

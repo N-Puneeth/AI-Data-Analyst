@@ -1,226 +1,171 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import PasswordRules from '../components/PasswordRules';
+import Alert from '../components/ui/Alert';
+import Button from '../components/ui/Button';
+import Card from '../components/ui/Card';
+import Input from '../components/ui/Input';
+import Logo from '../components/ui/Logo';
+import PasswordInput from '../components/ui/PasswordInput';
+import { buttonStyle } from '../components/ui/styles';
+import { useToast } from '../components/ui/toast';
+import { useAuth } from '../contexts/auth';
+import { parseDate } from '../lib/dates';
+import { useTitle } from '../lib/hooks';
+import { setTheme, useTheme, type ThemeChoice } from '../lib/theme';
+import { useFieldErrors } from '../lib/useFieldErrors';
+import { confirmError, newPasswordError } from '../lib/validation';
 import { authApi } from '../services/api';
-import { Navigation, ArrowLeft, User, Mail, Lock, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { toApiError } from '../services/errors';
 
 export default function SettingsPage() {
-  const navigate = useNavigate();
+  useTitle('Settings');
+  const { signOut } = useAuth();
+  return (
+    <>
+      <header className="bg-surface border-b border-line">
+        <div className="max-w-4xl mx-auto px-5 h-16 flex items-center justify-between gap-3">
+          <Logo to="/dashboard" />
+          <Link to="/dashboard" className={buttonStyle('ghost', 'sm')}><ArrowLeft className="size-4" />Back to chats</Link>
+        </div>
+      </header>
+      <main className="max-w-4xl mx-auto px-5 py-10">
+        <h1 className="text-xl font-semibold mb-8">Settings</h1>
+        <div className="space-y-6">
+          <Section title="Profile" text="Your name is shown only to you."><ProfileForm /></Section>
+          <Section title="Password" text="You stay signed in after the change."><PasswordForm /></Section>
+          <Section title="Theme" text="Saved in this browser."><ThemePicker /></Section>
+          <Section title="Sign out" text="Your chats stay saved in your account.">
+            <Button variant="secondary" onClick={signOut}>Sign out</Button>
+          </Section>
+        </div>
+      </main>
+    </>
+  );
+}
+
+function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+  return (
+    <Card>
+      <section className="grid gap-5 md:grid-cols-[14rem_1fr] md:gap-8">
+        <div>
+          <h2 className="font-semibold">{title}</h2>
+          <p className="mt-1 text-sm text-muted">{text}</p>
+        </div>
+        <div className="max-w-md w-full">{children}</div>
+      </section>
+    </Card>
+  );
+}
+
+function ProfileForm() {
   const { user, setUser } = useAuth();
-  
-  const [name, setName] = useState(user?.name || '');
-  const [email] = useState(user?.email || '');
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileMessage, setProfileMessage] = useState({ type: '', text: '' });
-  
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordLoading, setPasswordLoading] = useState(false);
-  const [passwordMessage, setPasswordMessage] = useState({ type: '', text: '' });
+  const showToast = useToast();
+  const [name, setName] = useState(user?.name ?? '');
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState('');
 
-  const handleUpdateProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProfileLoading(true);
-    setProfileMessage({ type: '', text: '' });
-    
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setProblem('');
     try {
-      const updatedUser = await authApi.updateProfile({ name });
-      setUser(updatedUser);
-      setProfileMessage({ type: 'success', text: 'Profile updated successfully' });
-    } catch (error: any) {
-      setProfileMessage({ type: 'error', text: error.response?.data?.detail || 'Failed to update profile' });
+      setUser(await authApi.updateProfile({ name: name.trim() }));
+      showToast('Profile saved');
+    } catch (error) {
+      setProblem(toApiError(error).message);
     } finally {
-      setProfileLoading(false);
-    }
-  };
-
-  const handleUpdatePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPasswordLoading(true);
-    setPasswordMessage({ type: '', text: '' });
-
-    if (newPassword !== confirmPassword) {
-      setPasswordMessage({ type: 'error', text: 'New passwords do not match' });
-      setPasswordLoading(false);
-      return;
-    }
-
-    try {
-      await authApi.changePassword({ 
-        current_password: currentPassword, 
-        new_password: newPassword,
-        new_password_confirm: confirmPassword
-      });
-      setPasswordMessage({ type: 'success', text: 'Password updated successfully' });
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-    } catch (error: any) {
-      setPasswordMessage({ type: 'error', text: error.response?.data?.detail || 'Failed to update password' });
-    } finally {
-      setPasswordLoading(false);
+      setPending(false);
     }
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-dvh bg-[#0B1120] text-slate-200 font-sans selection:bg-cyan-500/30 selection:text-cyan-50">
-      {/* Sidebar Area - Just for matching layout */}
-      <div className="w-full md:w-64 bg-[#080C17] border-b md:border-b-0 md:border-r border-slate-800/80 flex flex-row md:flex-col items-center md:items-stretch justify-between md:justify-start z-20 shadow-xl shrink-0">
-        <div className="p-5 flex items-center gap-3 cursor-pointer" onClick={() => navigate('/dashboard')}>
-          <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-cyan-500 rounded-lg flex items-center justify-center shadow-lg shadow-blue-500/20">
-            <Navigation className="w-4 h-4 text-white" strokeWidth={2.5}/>
-          </div>
-          <span className="font-extrabold tracking-tight text-slate-100 text-lg">DataPilot <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">AI</span></span>
-        </div>
-        
-        <div className="px-4 py-3 md:py-4 md:mt-4">
-           <button 
-             onClick={() => navigate('/dashboard')} 
-             className="w-full flex items-center gap-3 px-4 py-3 bg-slate-800/50 hover:bg-slate-800 text-slate-300 rounded-xl transition-all font-medium border border-slate-700/50"
-           >
-             <ArrowLeft className="w-4 h-4" /> Back to Dashboard
-           </button>
-        </div>
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {problem && <Alert kind="error">{problem}</Alert>}
+      <Input label="Name" autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} />
+      <div>
+        <p className="text-sm font-medium">Email</p>
+        <p className="mt-1.5 break-all">{user?.email}</p>
+        {user && <p className="mt-1 text-sm text-muted">Account created on {parseDate(user.created_at).toLocaleDateString(undefined, { dateStyle: 'long' })}</p>}
       </div>
+      <Button type="submit" loading={pending}>Save profile</Button>
+    </form>
+  );
+}
 
-      {/* Main Settings Area */}
-      <div className="flex-1 overflow-y-auto relative bg-[#0F172A] p-5 md:p-10">
-        <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-blue-600/5 rounded-full filter blur-[120px] pointer-events-none"></div>
+function PasswordForm() {
+  const showToast = useToast();
+  const { user } = useAuth();
+  const empty = { current: '', password: '', confirm: '' };
+  const [form, setForm] = useState(empty);
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState('');
+  const { errors, check, clear, formRef } = useFieldErrors();
 
-        <div className="max-w-2xl mx-auto z-10 relative">
-          <h1 className="text-3xl font-bold text-white mb-2">Account Settings</h1>
-          <p className="text-slate-400 mb-10">Manage your profile and security preferences.</p>
+  const field = (name: keyof typeof form) => ({
+    name,
+    value: form[name],
+    error: errors[name],
+    onChange: (e: { target: { value: string } }) => {
+      setForm({ ...form, [name]: e.target.value });
+      clear(name);
+    },
+  });
 
-          <div className="space-y-8">
-            {/* Profile Section */}
-            <div className="bg-slate-800/50 border border-slate-700/50 rounded-2xl p-6 shadow-lg">
-              <h2 className="text-xl font-semibold text-white mb-6 flex items-center gap-2">
-                <User className="w-5 h-5 text-cyan-400" /> Profile Information
-              </h2>
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (pending) return;
+    setProblem('');
+    const isValid = check({
+      current: form.current ? undefined : 'Enter your current password.',
+      password: newPasswordError(form.password),
+      confirm: confirmError(form.password, form.confirm),
+    });
+    if (!isValid) return;
 
-              {profileMessage.text && (
-                <div className={`mb-6 p-4 rounded-xl flex items-center gap-3 text-sm font-medium ${profileMessage.type === 'success' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-red-500/10 border border-red-500/30 text-red-400'}`}>
-                  {profileMessage.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
-                  {profileMessage.text}
-                </div>
-              )}
+    setPending(true);
+    try {
+      await authApi.changePassword({ current_password: form.current, new_password: form.password, new_password_confirm: form.confirm });
+      setForm(empty);
+      showToast('Password changed');
+    } catch (error) {
+      const { status, message } = toApiError(error);
+      if (status === 400) check({ current: 'This is not your current password.' });
+      else setProblem(message);
+    } finally {
+      setPending(false);
+    }
+  };
 
-              <form onSubmit={handleUpdateProfile} className="space-y-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-2">Email Address</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500">
-                      <Mail className="w-5 h-5" />
-                    </div>
-                    <input 
-                      type="email" 
-                      value={email}
-                      disabled
-                      className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-700/50 bg-slate-900/50 text-slate-500 outline-none cursor-not-allowed"
-                    />
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500">Email addresses cannot be changed currently.</p>
-                </div>
+  return (
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-5">
+      {problem && <Alert kind="error">{problem}</Alert>}
+      {/* Tells password managers which account this password belongs to */}
+      <input type="text" autoComplete="username" value={user?.email ?? ''} readOnly hidden />
+      <PasswordInput label="Current password" autoComplete="current-password" {...field('current')} />
+      <PasswordInput label="New password" autoComplete="new-password" hint={<PasswordRules password={form.password} />} {...field('password')} />
+      <PasswordInput label="Confirm new password" autoComplete="new-password" {...field('confirm')} />
+      <Button type="submit" loading={pending}>Change password</Button>
+    </form>
+  );
+}
 
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-2">Full Name</label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-500">
-                      <User className="w-5 h-5" />
-                    </div>
-                    <input 
-                      type="text" 
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Your Name"
-                      className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-700 focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 bg-slate-900/80 text-slate-200 outline-none transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <button 
-                    type="submit"
-                    disabled={profileLoading}
-                    className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-medium rounded-xl transition-all shadow-md shadow-blue-900/20 disabled:opacity-70 flex items-center gap-2"
-                  >
-                    {profileLoading && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>}
-                    Save Profile
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {/* Password Section */}
-            <div className="bg-slate-800/50 border border-slate-700/50 rounded-2xl p-6 shadow-lg">
-              <h2 className="text-xl font-semibold text-white mb-6 flex items-center gap-2">
-                <Lock className="w-5 h-5 text-cyan-400" /> Security
-              </h2>
-
-              {passwordMessage.text && (
-                <div className={`mb-6 p-4 rounded-xl flex items-center gap-3 text-sm font-medium ${passwordMessage.type === 'success' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-red-500/10 border border-red-500/30 text-red-400'}`}>
-                  {passwordMessage.type === 'success' ? <CheckCircle2 className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
-                  {passwordMessage.text}
-                </div>
-              )}
-
-              <form onSubmit={handleUpdatePassword} className="space-y-5">
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-2">Current Password</label>
-                  <input 
-                    type="password" 
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    required
-                    className="w-full px-4 py-3 rounded-xl border border-slate-700 focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 bg-slate-900/80 text-slate-200 outline-none transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-2">New Password</label>
-                  <input 
-                    type="password" 
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    className="w-full px-4 py-3 rounded-xl border border-slate-700 focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 bg-slate-900/80 text-slate-200 outline-none transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-400 mb-2">Confirm New Password</label>
-                  <input 
-                    type="password" 
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                    className="w-full px-4 py-3 rounded-xl border border-slate-700 focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 bg-slate-900/80 text-slate-200 outline-none transition-all"
-                  />
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <button 
-                    type="submit"
-                    disabled={passwordLoading}
-                    className="px-6 py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-medium rounded-xl transition-all shadow-md disabled:opacity-70 flex items-center gap-2 border border-slate-600"
-                  >
-                    {passwordLoading && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>}
-                    Update Password
-                  </button>
-                </div>
-              </form>
-            </div>
-            
-            <div className="text-center">
-              <p className="text-slate-500 text-xs">
-                Account created on {user?.created_at ? new Date(user.created_at).toLocaleDateString() : 'N/A'}
-              </p>
-            </div>
-            
-          </div>
-        </div>
-      </div>
-    </div>
+function ThemePicker() {
+  const { choice } = useTheme();
+  const options: { value: ThemeChoice; label: string }[] = [
+    { value: 'system', label: 'Same as system' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' },
+  ];
+  return (
+    <fieldset className="space-y-1">
+      <legend className="sr-only">Theme</legend>
+      {options.map((option) => (
+        <label key={option.value} className="flex items-center gap-3 h-9 cursor-pointer">
+          <input type="radio" name="theme" checked={choice === option.value} onChange={() => setTheme(option.value)} className="size-4.5 accent-accent" />
+          {option.label}
+        </label>
+      ))}
+    </fieldset>
   );
 }

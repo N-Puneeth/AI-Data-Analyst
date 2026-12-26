@@ -1,6 +1,6 @@
 export interface User {
-  id: string;
-  name?: string;
+  id: number;
+  name?: string | null;
   email: string;
   is_active: boolean;
   created_at: string;
@@ -13,10 +13,10 @@ export interface AuthResponse {
 }
 
 export interface AnalysisSession {
-  id: string;
-  title?: string;
+  id: number;
+  title: string;
   status: string;
-  dataset_id?: string;
+  dataset_id: number | null;
   messages: ConversationMessage[];
   created_at: string;
   updated_at: string;
@@ -42,24 +42,28 @@ export interface AgentRun {
 }
 
 export interface ConversationMessage {
-  id: string;
+  id: number | string; // a string only until the server has saved the message
   role: 'user' | 'ai' | 'error' | 'system';
-  content: string;
-  generated_code?: string;
-  execution_status?: string;
+  content: string | null;
+  generated_code?: string | null;
+  execution_status?: string | null;
   run?: AgentRun | null;
   chart_count?: number;
   created_at: string;
 }
 
-export interface Dataset {
-  id: string;
+export interface DatasetColumn {
   name: string;
-  original_filename: string;
-  file_format: string;
-  file_size: number;
-  row_count?: number;
-  col_count?: number;
-  status: string;
+  type: 'number' | 'date' | 'text';
+  unique_values: number | null;
+  missing: number;
+}
+
+export interface Dataset {
+  id: number;
+  name: string;
+  row_count: number | null;
+  col_count: number | null;
+  columns: DatasetColumn[];
   created_at: string;
 }

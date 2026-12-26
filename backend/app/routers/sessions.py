@@ -6,7 +6,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.auth.models import User
 from app.agent.runner import stop_run
-from app.datasets.models import AnalysisSession, ConversationMessage
+from app.datasets.models import AnalysisSession, ConversationMessage, Dataset
 from app.datasets.schemas import SessionCreate, SessionUpdate, SessionResponse
 from app.services.charts import delete_charts, load_charts
 
@@ -33,10 +33,17 @@ def create_session(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Create a new analysis session."""
+    """Create a new analysis session, optionally for a dataset the user already uploaded."""
+    if session_in.dataset_id is not None:
+        dataset = db.query(Dataset).filter(
+            Dataset.id == session_in.dataset_id, Dataset.owner_id == current_user.id
+        ).first()
+        if not dataset:
+            raise HTTPException(status_code=404, detail="Dataset not found")
     session = AnalysisSession(
         title=session_in.title or "New Analysis",
-        user_id=current_user.id
+        user_id=current_user.id,
+        dataset_id=session_in.dataset_id
     )
     db.add(session)
     db.commit()

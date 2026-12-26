@@ -35,6 +35,24 @@ class Dataset(Base):
     owner = relationship("User", back_populates="datasets")
     sessions = relationship("AnalysisSession", back_populates="dataset", cascade="all, delete-orphan")
 
+    # Read by the API schema
+    @property
+    def columns(self) -> list[dict]:
+        """Name and kind of every column, taken from the saved profile."""
+        profile = self.profiling_summary or {}
+        text_columns = profile.get("categorical_summary", {})
+        return [
+            {
+                "name": column["name"],
+                "type": "number" if column["name"] in profile.get("numeric_columns", [])
+                else "date" if column["name"] in profile.get("date_columns", [])
+                else "text",
+                "unique_values": text_columns.get(column["name"], {}).get("unique_count"),
+                "missing": column.get("null_count", 0),
+            }
+            for column in profile.get("columns", [])
+        ]
+
 
 class SessionStatus(str, enum.Enum):
     ACTIVE = "ACTIVE"

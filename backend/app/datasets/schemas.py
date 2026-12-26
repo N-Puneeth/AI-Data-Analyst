@@ -7,12 +7,19 @@ class DatasetBase(BaseModel):
     name: str
     original_filename: str
 
+class DatasetColumn(BaseModel):
+    name: str
+    type: str  # number, date or text
+    unique_values: Optional[int] = None  # only known for text columns
+    missing: int
+
 class DatasetResponse(DatasetBase):
     id: int
     file_format: str
     file_size: Optional[int]
     row_count: Optional[int]
     col_count: Optional[int]
+    columns: List[DatasetColumn] = []
     status: DatasetStatus
     created_at: datetime
     
@@ -32,6 +39,7 @@ class ConversationMessageResponse(BaseModel):
 
 class SessionCreate(BaseModel):
     title: Optional[str] = "New Analysis"
+    dataset_id: Optional[int] = None
 
 class SessionUpdate(BaseModel):
     title: str

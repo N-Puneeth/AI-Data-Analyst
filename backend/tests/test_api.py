@@ -193,3 +193,21 @@ def test_default_secret_key_is_refused_with_postgres():
     with pytest.raises(RuntimeError):
         Settings(_env_file=None, DATABASE_URL="postgresql://u:p@host/db", SECRET_KEY=DEFAULT_SECRET_KEY).check_secret_key()
     Settings(_env_file=None, DATABASE_URL="sqlite:///x.db", SECRET_KEY=DEFAULT_SECRET_KEY).check_secret_key()
+
+
+def test_chat_can_start_from_an_uploaded_dataset(user, other_user, use_fakes):
+    use_fakes()
+    upload = user.client.post("/data/upload", files={"file": CSV}, headers=user.headers)
+    dataset_id = upload.json()["dataset_id"]
+    body = {"title": "Sales", "dataset_id": dataset_id}
+
+    # Another user cannot attach it to a chat
+    assert user.client.post("/sessions", json=body, headers=other_user.headers).status_code == 404
+
+    session = user.client.post("/sessions", json=body, headers=user.headers).json()
+    assert session["dataset_id"] == dataset_id
+    assert user.ask(session["id"]).status_code == 200
+
+    dataset = user.client.get("/datasets", headers=user.headers).json()[0]
+    assert [column["name"] for column in dataset["columns"]] == ["month", "sales"]
+    assert dataset["columns"][1]["type"] == "number"
