@@ -39,7 +39,7 @@ export default function Sidebar({ chats, isLoading, activeId, runningId, onOpen,
     || chat.messages.some((m) => m.role === 'user' && m.content?.toLowerCase().includes(term)));
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
+    <div className="flex flex-col flex-1 min-w-0 min-h-0">
       <div className="p-3 pb-2 space-y-3">
         <div className="h-9 px-1 flex items-center"><Logo to="/dashboard" /></div>
         <Button variant="secondary" onClick={() => onOpen(null)} className="w-full"><Plus className="size-4" />New chat</Button>
@@ -69,7 +69,7 @@ export default function Sidebar({ chats, isLoading, activeId, runningId, onOpen,
               {group.items.map((chat) => {
                 const isActive = chat.id === activeId;
                 return (
-                  <li key={chat.id} className={`group flex items-center rounded-md ${isActive ? 'bg-accent-soft' : 'hover:bg-sunken'}`}>
+                  <li key={chat.id} className={`group flex items-center min-w-0 rounded-md ${isActive ? 'bg-accent-soft' : 'hover:bg-sunken'}`}>
                     <button
                       type="button"
                       onClick={() => onOpen(chat.id)}

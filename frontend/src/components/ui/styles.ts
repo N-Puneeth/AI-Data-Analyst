@@ -1,5 +1,5 @@
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
-type Size = 'sm' | 'md' | 'icon' | 'iconLarge';
+type Size = 'sm' | 'md' | 'lg' | 'icon' | 'iconLarge';
 
 const variants: Record<Variant, string> = {
   primary: 'bg-accent text-on-accent hover:bg-accent-strong',
@@ -11,6 +11,7 @@ const variants: Record<Variant, string> = {
 const sizes: Record<Size, string> = {
   sm: 'h-9 px-3 text-sm',
   md: 'h-11 px-4 text-base',
+  lg: 'h-13 px-6 text-base',
   icon: 'size-9',
   iconLarge: 'size-11',
 };

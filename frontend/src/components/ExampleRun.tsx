@@ -6,7 +6,7 @@ import Steps from './chat/Steps';
 export default function ExampleRun() {
   return (
     <figure>
-      <Card className="overflow-hidden">
+      <Card className="page-theme text-ink shadow-window overflow-hidden">
         <p className="px-5 py-4 bg-sunken font-medium">{exampleRun.question}</p>
         <div className="px-5 py-5 border-b border-line">
           <Steps steps={exampleRun.steps} />

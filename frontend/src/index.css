@@ -1,6 +1,24 @@
 @import "tailwindcss";
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+
+/* Shown until the headline font has loaded. The numbers give Arial Bold the same width and height, so nothing jumps. */
+@font-face {
+  font-family: "Bricolage Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 93.8%;
+  ascent-override: 99.1%;
+  descent-override: 28.8%;
+  line-gap-override: 0%;
+}
+
+/* The same for code: Consolas as wide as IBM Plex Mono, so lines wrap at the same place */
+@font-face {
+  font-family: "Plex Mono Fallback";
+  src: local("Consolas");
+  size-adjust: 109.1%;
+}
 
 /* ---------- Design tokens: the only place with raw colours and sizes ---------- */
 
@@ -15,10 +33,12 @@
   --font-weight-*: initial;
 
   --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --font-display: "Bricolage Grotesque Variable", "Bricolage Fallback", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Plex Mono Fallback", ui-monospace, Consolas, monospace;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
+  --font-weight-bold: 700;
 
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.45;
@@ -34,12 +54,20 @@
   --text-2xl--line-height: 1.2;
   --text-3xl: 2.75rem;
   --text-3xl--line-height: 1.12;
+  /* Landing and sign-in pages only. They grow with the window: 2rem to 3.5rem and 2.5rem to 5.25rem */
+  --text-title: clamp(2rem, 1.45rem + 2.3vw, 3.5rem);
+  --text-title--line-height: 1.04;
+  --text-title--letter-spacing: -0.025em;
+  --text-hero: clamp(2.5rem, 1.05rem + 5.4vw, 5.25rem);
+  --text-hero--line-height: 0.98;
+  --text-hero--letter-spacing: -0.035em;
 
   --spacing: 0.25rem;
 
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
+  --radius-xl: 16px;
   --radius-full: 999px;
 }
 
@@ -60,14 +88,18 @@
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-amber: var(--amber);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-fill: var(--danger-fill);
   --color-white: #ffffff;
   --shadow-popover: var(--popover-shadow);
+  --shadow-window: var(--window-shadow);
 }
 
-:root {
+/* .page-theme goes back to the theme of the page inside an "on-ink" area */
+:root,
+.page-theme {
   color-scheme: light;
   --canvas: #f7f8fa;        /* page background */
   --surface: #ffffff;       /* cards, panels, inputs */
@@ -85,13 +117,16 @@
   --success-soft: #e4f4ea;
   --warning: #825000;
   --warning-soft: #fdf1d8;
+  --amber: #efa31d;         /* lines and marks for a found error, not for text */
   --danger: #b3261e;
   --danger-soft: #fcebea;
   --danger-fill: #b3261e;
   --popover-shadow: 0 1px 2px rgb(23 32 44 / 0.06), 0 6px 20px rgb(23 32 44 / 0.12);
+  --window-shadow: 0 2px 4px rgb(9 20 42 / 0.08), 0 28px 60px -18px rgb(9 20 42 / 0.38);
 }
 
-[data-theme="dark"] {
+[data-theme="dark"],
+[data-theme="dark"] .page-theme {
   color-scheme: dark;
   --canvas: #11151b;
   --surface: #181d25;
@@ -109,10 +144,45 @@
   --success-soft: #16301f;
   --warning: #ecbd62;
   --warning-soft: #362a12;
+  --amber: #f0b03c;
   --danger: #ff9f97;
   --danger-soft: #3d1d1c;
   --danger-fill: #c2362d;
   --popover-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px rgb(0 0 0 / 0.45);
+  --window-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 28px 60px -18px rgb(0 0 0 / 0.75);
+}
+
+/* ---------- Landing and sign-in pages ---------- */
+
+/* The deep ink-blue area. It is the same in both themes, and every token inside it changes with it. */
+@utility on-ink {
+  color-scheme: dark;
+  --canvas: #0b1a34;
+  --surface: #12264a;
+  --sunken: #1a315c;
+  --line: #29436f;
+  --field: #7389b1;
+  --ink: #f3f6fb;
+  --muted: #b5c3da;
+  --accent: #2f69e4;
+  --accent-strong: #245ad0;
+  --accent-soft: #1c3769;
+  --link: #8fb6ff;
+  --on-accent: #ffffff;
+  --success: #74cf9b;
+  --warning: #ecbd62;
+  --warning-soft: #3a3020;
+  --amber: #f0b03c;
+  background-color: var(--canvas);
+  color: var(--ink);
+}
+
+/* Very faint spreadsheet lines, one cell is 7rem x 2.25rem */
+@utility sheet-grid {
+  background-image:
+    linear-gradient(to right, rgb(160 190 245 / 0.085) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(160 190 245 / 0.085) 1px, transparent 1px);
+  background-size: 7rem 2.25rem;
 }
 
 /* ---------- Base ---------- */
