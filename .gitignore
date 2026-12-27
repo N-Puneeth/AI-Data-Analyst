@@ -69,6 +69,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!frontend/src/lib/
 lib64/
 parts/
 sdist/
@@ -281,3 +282,4 @@ backend/eval/results/
 
 # Personal notes
 interview-prep.local.md
+.neon

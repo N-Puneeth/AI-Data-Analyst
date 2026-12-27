@@ -6,6 +6,8 @@ services:
     ports:
       - "8000:8000"
     env_file:
+      - path: ./.env.local  # Neon DATABASE_URL
+        required: false
       - ./backend/.env
     restart: unless-stopped
 

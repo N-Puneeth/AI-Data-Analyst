@@ -1,8 +1,14 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
 from typing import Optional
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 DEFAULT_SECRET_KEY = "CHANGE-THIS-IN-PRODUCTION"
+
+# `neon env pull` and `neon deploy` write DATABASE_URL to this file in the project root
+NEON_ENV_FILE = Path(__file__).resolve().parents[3] / ".env.local"
 
 
 class Settings(BaseSettings):
@@ -50,6 +56,18 @@ class Settings(BaseSettings):
         return "sqlite:///./datapilot.db"
 
     @property
+    def MIGRATION_DATABASE_URI(self) -> str:
+        """Direct Neon URL: migrations need session state, which Neon's connection pooler does not keep.
+
+        It is derived from the app's own URL, so migrations can never run on a different database.
+        """
+        url = make_url(self.SQLALCHEMY_DATABASE_URI)
+        endpoint, _, domain = (url.host or "").partition(".")
+        if domain.endswith("neon.tech"):
+            url = url.set(host=f"{endpoint.removesuffix('-pooler')}.{domain}")
+        return url.render_as_string(hide_password=False)
+
+    @property
     def is_sqlite(self) -> bool:
         return self.SQLALCHEMY_DATABASE_URI.startswith("sqlite")
 
@@ -63,7 +81,7 @@ class Settings(BaseSettings):
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(NEON_ENV_FILE, ".env"),  # the last file wins, so backend/.env can override Neon
         env_file_encoding="utf-8",
         extra="ignore",
     )

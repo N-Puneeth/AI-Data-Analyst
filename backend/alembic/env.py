@@ -20,7 +20,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # --- OVERRIDE THE DATABASE URL ---
-config.set_main_option("sqlalchemy.url", settings.SQLALCHEMY_DATABASE_URI.replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", settings.MIGRATION_DATABASE_URI.replace("%", "%%"))
 
 # --- SET TARGET METADATA ---
 target_metadata = Base.metadata

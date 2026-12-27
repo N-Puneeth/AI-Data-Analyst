@@ -12,6 +12,7 @@ engine = create_engine(
     settings.SQLALCHEMY_DATABASE_URI,
     connect_args=connect_args,
     pool_pre_ping=True,
+    pool_recycle=300,  # Neon suspends after 5 idle minutes, which closes open connections
 )
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

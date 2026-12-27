@@ -195,6 +195,17 @@ def test_default_secret_key_is_refused_with_postgres():
     Settings(_env_file=None, DATABASE_URL="sqlite:///x.db", SECRET_KEY=DEFAULT_SECRET_KEY).check_secret_key()
 
 
+def test_migrations_use_the_direct_neon_connection():
+    def migration_url(url):
+        return Settings(_env_file=None, DATABASE_URL=url).MIGRATION_DATABASE_URI
+
+    assert migration_url("postgresql://u:p%40ss@ep-a-1-pooler.c-10.us-east-2.aws.neon.tech/db?sslmode=require") == \
+        "postgresql://u:p%40ss@ep-a-1.c-10.us-east-2.aws.neon.tech/db?sslmode=require"
+    for unchanged in ("postgresql://u:p@ep-a-1.us-east-2.aws.neon.tech/db", "postgresql://u:p@my-pooler.example.com/db",
+                      "postgresql://u:p@localhost:5432/db", "sqlite:///./datapilot.db"):
+        assert migration_url(unchanged) == unchanged
+
+
 def test_chat_can_start_from_an_uploaded_dataset(user, other_user, use_fakes):
     use_fakes()
     upload = user.client.post("/data/upload", files={"file": CSV}, headers=user.headers)

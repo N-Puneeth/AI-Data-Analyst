@@ -50,9 +50,9 @@ happens, and is saved with its time and tokens.
 ## Stack
 
 - **Agent:** LangGraph, Gemini (`google-genai`), E2B sandbox
-- **Backend:** FastAPI, SQLAlchemy 2.0, PostgreSQL or SQLite, Alembic, Pandas
+- **Backend:** FastAPI, SQLAlchemy 2.0, PostgreSQL on [Neon](https://neon.com) or SQLite, Alembic, Pandas
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, server-sent events
-- **Quality:** pytest with a fake model and sandbox, GitHub Actions
+- **Quality:** pytest with a fake model and sandbox, Vitest with Testing Library, GitHub Actions
 
 ## Run it on Windows (PowerShell)
 
@@ -70,7 +70,17 @@ Copy-Item .env.example .env    # only if you have no .env yet, then fill in the 
 uvicorn app.main:app --reload
 ```
 
-Without PostgreSQL settings the app uses a local SQLite file.
+**Database:** the app reads `DATABASE_URL` from `.env.local` in the project root, which the Neon CLI writes:
+
+```powershell
+npm i -g neon@latest
+neon login
+neon link        # choose the project and branch
+neon env pull
+```
+
+A `DATABASE_URL` in `backend/.env` overrides it. The tables are created or upgraded when the API starts.
+Without any PostgreSQL settings the app uses a local SQLite file.
 
 **Frontend** (second terminal)
 
@@ -80,7 +90,9 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173, create an account and choose **Try sample data**, or upload your own file.
+Uploading does not use a question from the daily limit. Use npm 10 to add packages
+(`npx npm@10 install <package>`), so the lockfile also works in GitHub Actions.
 
 **Try the interface without API keys:** `python -m tests.demo_server` in `backend` starts the real app with
 a fake model. Its answers are prepared texts. Questions containing `fix`, `slow`, `fail`, `clarify` or
@@ -90,7 +102,8 @@ a fake model. Its answers are prepared texts. Questions containing `fix`, `slow`
 
 ```powershell
 cd backend;  pytest          # free: fake model, fake sandbox, temporary database
-cd frontend; npm run build   # type check and build
+cd frontend; npm test        # sign in, sign up, protected pages, expired sessions
+npm run lint; npm run build  # lint, type check and build
 ```
 
 ## Evaluation
@@ -116,7 +129,8 @@ Raw results and a report with every failure are saved in `backend/eval/results`.
 
 ## Deploy on Render
 
-1. Create a **PostgreSQL** database and copy its internal URL.
+1. Copy the pooled `DATABASE_URL` of your Neon branch from `.env.local`. Migrations switch to the direct
+   connection on their own.
 2. Create a **Web Service** with root directory `backend` and the Docker runtime. Set `DATABASE_URL`,
    `SECRET_KEY`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `E2B_API_KEY` and `CORS_ORIGINS` (the frontend URL).
    Keep one instance and one worker.
